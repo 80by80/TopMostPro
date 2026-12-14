@@ -1,0 +1,39 @@
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers=(2, 46, 0, 0),
+    prodvers=(2, 46, 0, 0),
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo(
+      [
+        StringTable(
+          u'080404b0',
+          [StringStruct(u'CompanyName', u'TopMost Pro'),
+           StringStruct(u'FileDescription', u'窗口置顶助手 TopMost Pro'),
+           StringStruct(u'FileVersion', u'2.53.0.0'),
+           StringStruct(u'InternalName', u'TopMostPro'),
+           StringStruct(u'OriginalFilename', u'TopMostPro.exe'),
+           StringStruct(u'ProductName', u'窗口置顶助手'),
+           StringStruct(u'ProductVersion', u'2.53.0.0'),
+           StringStruct(u'LegalCopyright', u'freeware')])
+      ]),
+    VarFileInfo([VarStruct(u'Translation', [2052, 1200])])
+  ]
+)
+
+
+
+
+
+
+
+
+
+
+

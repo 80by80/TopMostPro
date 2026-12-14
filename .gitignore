@@ -1,0 +1,28 @@
+# 虚拟环境与缓存
+.venv/
+__pycache__/
+*.pyc
+
+# 打包中间产物
+build/
+dist/
+build_log.txt
+
+# 本地配置（含个人热键、窗口记忆，不适合公开）
+TopMostPro.ini
+TopMostPro.log
+
+# 历代界面调试图（体积大、非源码，见 README「仓库说明」）
+ui_*.png
+bar_*.png
+shot_*.png
+fox_*.png
+tray_*.png
+demo_ring.png
+icon_*.png
+scale_view_demo.png
+
+# 其他
+*.zip
+.idea/
+.vscode/
