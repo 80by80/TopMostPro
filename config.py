@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "TopMostPro"
-VERSION = "2.53"
+VERSION = "2.54"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 DEFAULTS = {
@@ -38,6 +38,9 @@ DEFAULTS = {
     # 按住修饰键 + 右键拉框 → 截屏贴图（保持置顶、可拖动）
     "shot_pin": "1",
     "shot_mods": "Ctrl+Alt",
+    # 自动更新：启动后查 GitHub Releases，有新版就在后台下好，下次启动生效
+    "auto_update": "1",
+    "update_ready": "",     # 已下载待安装的版本号，空 = 没有待装更新
 }
 
 

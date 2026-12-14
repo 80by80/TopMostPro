@@ -1,4 +1,4 @@
-# 窗口置顶助手・TopMost Pro v2.53
+# 窗口置顶助手・TopMost Pro v2.54
 
 一个可以自由改代码的窗口置顶小工具：把任意程序窗口钉在最前面。功能对照原版
 
@@ -18,6 +18,7 @@ Window TopMost Control v1.3（Sordum 出品的免费软件）重写实现，界�
 
 ![置顶砖块区](docs/chips.png)
 
+![截屏贴图（滚轮等比缩放）](docs/shot-zoom.png)
 ## 一、功能对照
 
 
@@ -40,6 +41,7 @@ Window TopMost Control v1.3（Sordum 出品的免费软件）重写实现，界�
 | **置顶超时自动取消**      | ❌                | ✅ 钉满 N 分钟（默认 3）后自动放开，色条当倒计时条用（v1.1）                |
 | **修饰键 + 滚轮调透明度**  | ❌                | ✅ 鼠标指哪调哪，默认 Ctrl+Alt + 滚轮（v1.2）                            |
 | **未置顶窗口点开时描黄边**   | ❌                | ✅ 被置顶窗口压住时，点开的窗口四边闪一圈黄框，2 秒消失（v1.9）                        |
+| **自动更新**          | ❌                | ✅ 启动后查 GitHub 上的新版本，后台下载校验，重启即换新（v2.54）                    |
 
 ## 一・五、开关列表（开关样式，一项一行）
 
@@ -140,6 +142,18 @@ Window TopMost Control v1.3（Sordum 出品的免费软件）重写实现，界�
 
 计时按窗口独立计算：同一窗口反复点置顶不会重置计时，取消后重新置顶则重新开始。
 
+* **自动检查更新**：启动 4 秒后向 GitHub 的 `releases/latest` 问一次版本号，发现比当前新就在
+  **后台线程**里把新 exe 下载到同目录的 `TopMostPro.new.exe`（带 SHA-256 校验，不通过直接删掉），
+  不会卡界面、不弹窗打扰。下载完成后「自动检查更新」这一行会变成蓝色提示
+  「v2.xx 已下载 · 点此重启」，点它即换新重启；不点也行，下次启动自动生效。
+
+  换新的办法是自己淘汰自己：旧进程拉起 `TopMostPro.new.exe --swap <旧pid> <正式exe路径>` 后退出，
+  新进程等旧进程消失，再把自己的文件覆盖回 `TopMostPro.exe` 并清掉 INI 里的 `update_ready` 标记。
+  所以全程不需要批处理脚本、不需要管理员权限，中文路径也不会翻车；残留的 `.new.exe` 在下次正常启动时自动删除。
+
+  只用系统 DLL（`winhttp.dll` 走 HTTPS、`bcrypt.dll` 算哈希），没有为它增加任何依赖，EXE 体积基本不变。
+  关掉这个开关就完全不联网。
+
 ## 二、使用方法
 
 
@@ -202,6 +216,8 @@ unpin_minutes = 3        ; 超时分钟数（1-1440）
 wheel_alpha = 1          ; 1 = 允许修饰键 + 滚轮调透明度
 wheel_mods = Ctrl+Alt    ; 滚轮要按住的修饰键（Ctrl / Alt / Shift / Win 组合）
 wheel_step = 5           ; 每格滚轮改变多少个百分点
+auto_update = 1          ; 1 = 启动后自动检查 GitHub 上的新版本
+update_ready =           ; 已下载待安装的版本号（空 = 没有），程序自己写
 
 [WinSetOnTopList]
 XLMAIN = 11.30上药订货明细.xlsx - Excel   ; 类名 = 标题关键字，留空表示只看类名
@@ -231,6 +247,7 @@ winapi.py      Windows API 封装：枚举窗口、置顶、透明度、热键�
 hotkey.py      热键字符串解析 + 独立线程消息循环
 trayicon.py    托盘图标与右键菜单（纯 ctypes 调 Shell_NotifyIcon，不带第三方库）
 config.py      INI 读写、记忆列表、开机自启（计划任务 / 注册表）
+updater.py     自动更新：WinHTTP 下载 + BCrypt 校验 + 自我替换
 app.ico        打包用图标
 build.ps1      一键重新打包
 ```
@@ -287,6 +304,9 @@ build.ps1      一键重新打包
 
 * 极少数全屏独占游戏（DirectX 独占模式）不受窗口置顶控制，这是系统层面的限制。
 
+* 自动更新要能访问 `api.github.com` 和 GitHub 的资产下载域名；被网络挡掉时只是这次检查失败（界面不报错），
+  主功能不受影响，手动下载新 exe 覆盖同名文件即可。
+
 * 只有「真正在拖着窗口横向抖」才会触发：正常拖窗口换位置、慢速来回拉、轻微手抖、
 
   在窗口内部快速划选文字都不会。最小化窗口、不规则窗口、本程序自己的窗口、`[NoMark]` 里的类名也不参与。
@@ -313,6 +333,8 @@ build.ps1      一键重新打包
 
 只列功能层面的增删改 —— 界面微调、文案、性能与 bug 修复不在这里，细节见 `开发日志.md`。
 因此下面的版本号会有跳号，属于刻意为之。
+
+* **v2.54**：新增**自动更新** —— 启动后查 GitHub Releases，后台下载并用 SHA-256 校验，重启即换新。
 
 * **v2.53**：呼吸灯取色改为**指针悬停即取**，不必先按住再拖。
 
@@ -365,6 +387,20 @@ build.ps1      一键重新打包
 如果换机器：先 `python -m venv .venv`，
 
 再 `.\.venv\Scripts\pip install pyinstaller`（图标、托盘、进程名全用 ctypes 自己实现，无需 Pillow /pystray/psutil）。
+
+### 发布一个能自动更新的版本
+
+自动更新只认 **GitHub Releases**，所以发版就是「改版本号 → 打包 → 传 release」三步：
+
+1. 改四处版本号：`config.py` 的 `VERSION`、`version_info.txt` 的 `filevers/prodvers` 与两处字符串
+   （副标题、托盘提示都读 `VERSION`，不用另改）。
+2. `.\build.ps1` 出包，确认 `dist\TopMostPro.exe` 的 FileVersion 是新号。
+3. 在仓库建一个 tag 为 `vX.YZ` 的 Release，把 `dist\TopMostPro.exe` 作为资产（名字必须是 `TopMostPro.exe`）
+   传上去，**不要用草稿或预发布**（`releases/latest` 会跳过它们）。
+
+老版本下次启动就会看到新版本。GitHub 会自动给资产算 `digest`，程序拿它当 SHA-256 校验值，
+所以传错了文件也不会把用户的程序换成坏包。
+
 
 
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import ctypes
 import sys
+from pathlib import Path
 
 import winapi as W
 from config import Config
@@ -78,10 +79,35 @@ def _find_running_window() -> int:
 
 def main() -> int:
     _enable_dpi_awareness()
+    argv_raw = sys.argv[1:]
+
+    # 更新的收尾：更新包以 --swap <旧pid> <正式exe> 启动，等旧进程退出后覆盖文件
+    swapped = False
+    if "--swap" in argv_raw:
+        import updater
+        swapped = updater.handle_swap(argv_raw)
+        # 覆盖完继续正常启动，用户不会觉得“关了一次又开了一次”
+
     flags = _args()
     if flags["boot"]:
         _boost_priority()
     config = Config()
+    if swapped:
+        # 双保险：标记必须清掉，否则每次启动都会提示“有新版本待重启”
+        try:
+            config.set("update_ready", "")
+            config.save()
+        except Exception:
+            pass
+
+    # 顺手清掉上次更新留下的临时文件（此时我们跑在正式 exe 上）
+    try:
+        import updater
+        exe = Path(sys.executable) if getattr(sys, "frozen", False) else None
+        if exe and exe.name.lower() != updater.NEW_NAME.lower():
+            updater.cleanup_leftover(exe)
+    except Exception:
+        pass
 
     # 命令行模式：不需要界面
     if flags["top"] or flags["untop"] or flags["clear"]:

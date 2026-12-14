@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import os
 import queue
+import sys
 import threading
 import time
 import colorsys
@@ -1197,6 +1198,7 @@ class App:
         self._breath_t0 = time.time()
         self.root.after(80, self._breath_tick)
         self.root.after(3000, self._periodic)
+        self.root.after(4000, self.update_on_start)
 
         if start_hidden:
             self.root.withdraw()
@@ -1483,7 +1485,7 @@ class App:
                     tip="被遮挡的窗口点开时闪黄框 2 秒").pack(side="left")
 
         q3 = tk.Frame(self.root, bg=BG)
-        q3.pack(fill="x", padx=px(10), pady=(px(3), px(10)))
+        q3.pack(fill="x", padx=px(10), pady=(px(3), 0))
         self.var_autounpin = tk.BooleanVar(value=self.config.get_bool("auto_unpin"))
         self._check(q3, "", self.var_autounpin, self.apply_quick,
                     tip=lambda: f"钉满 {self.config.get('unpin_minutes')} 分钟后自动取消置顶").pack(side="left")
@@ -1491,6 +1493,19 @@ class App:
         self._spin(q3, self.var_unpin_min, 1, 1440).pack(side="left", padx=px(3))
         tk.Label(q3, text="分钟后取消置顶", bg=BG, fg=INK,
                  font=self.f_small).pack(side="left")
+
+        # ---- 自动更新：启动后查 GitHub，有新版后台下好，重启生效 ----
+        q4 = tk.Frame(self.root, bg=BG)
+        q4.pack(fill="x", padx=px(10), pady=(px(3), 0))
+        self.var_update = tk.BooleanVar(value=self.config.get_bool("auto_update"))
+        self._check(q4, "自动检查更新", self.var_update, self.apply_quick,
+                    tip="启动后查 GitHub 上的新版本，下载完成后重启生效").pack(side="left")
+        self.lbl_update = tk.Label(q4, text="", bg=BG, fg=MUTED,
+                                   font=self.f_small, cursor="hand2")
+        self.lbl_update.pack(side="left", padx=(px(8), 0))
+        self.lbl_update.bind("<Button-1>", lambda e: self.update_click())
+        self._update_state = "idle"
+        self._update_retried = False
 
         # ---- 状态栏：和顶部同色的深色条，白字 ----
         sbar = tk.Frame(self.root, bg=HEAD_BG)
@@ -2076,7 +2091,12 @@ class App:
         self.var_shot_mods.set(shmods)
         self.config.set("shot_mods", shmods)
         self.config.set("shot_pin", "1" if self.var_shot.get() else "0")
+        auto_upd = bool(self.var_update.get())
+        was_upd = self.config.get_bool("auto_update")
+        self.config.set("auto_update", "1" if auto_upd else "0")
         self.config.save()
+        if auto_upd and not was_upd:
+            self.check_updates()
         self._shake_reset()
         try:
             self._sync_markers()
@@ -3327,6 +3347,107 @@ class App:
         lbl.bind("<Button-3>", _close)
         win.bind("<Escape>", _close)
         self.set_status(f"已截屏 {w}×{h} 并贴在最前 · 拖中间移动、拖边/角缩放、滚轮等比缩放、双击关闭")
+
+    # ---------- 自动更新 ----------
+    def update_on_start(self) -> None:
+        """启动 4 秒后：有待装更新就提示，否则按开关自动查一次。"""
+        if self._closing:
+            return
+        ready = self.config.get("update_ready").strip()
+        if ready and self._update_state != "ready":
+            self._update_state = "ready"
+            self._set_update_text(f"v{ready.lstrip('vV')} 已下载 · 点此重启", ACCENT)
+        elif self.config.get_bool("auto_update"):
+            self.check_updates()
+
+    def update_click(self) -> None:
+        """点状态文字：已下好就重启生效，否则立刻手动查一次。"""
+        if self._update_state == "ready":
+            self.apply_update()
+        else:
+            self.check_updates(manual=True)
+
+    def check_updates(self, manual: bool = False) -> None:
+        """后台线程查一次 GitHub Releases；结果回主线程显示。不会阻塞界面。"""
+        if self._update_state == "checking":
+            if manual:
+                self.set_status("正在检查更新…")
+            return
+        if not getattr(sys, "frozen", False) and not manual:
+            # 源码态没有可替换的 exe，自动检查跳过；手动仍可查版本号
+            self._set_update_text("", MUTED)
+            return
+        self._update_state = "checking"
+        self._set_update_text("检查中…" if manual else "", MUTED)
+        if manual:
+            self.set_status("正在检查更新…")
+
+        def work() -> None:
+            try:
+                import updater
+                res = updater.check(VERSION)
+            except Exception as exc:
+                res = {"status": "error", "error": str(exc)}
+            self.ui_call(lambda: self._update_done(res, manual))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _update_done(self, res: dict, manual: bool) -> None:
+        if self._closing:
+            return
+        state = res.get("status")
+        if state == "ready":
+            ver = res.get("version", "")
+            self._update_state = "ready"
+            self.config.set("update_ready", ver)
+            self.config.save()
+            self._set_update_text(f"v{ver.lstrip('vV')} 已下载 · 点此重启", ACCENT)
+            self.set_status(f"新版本 v{ver.lstrip('vV')} 已下载，点左侧提示重启后生效")
+            try:
+                self.tray.icon.balloon("发现新版本", f"v{ver.lstrip('vV')} 已下载，重启后生效")
+            except Exception:
+                pass
+        elif state == "latest":
+            self._update_state = "idle"
+            self._set_update_text("已是最新" if manual else "", MUTED)
+            if manual:
+                self.set_status(f"已是最新版本 v{VERSION}")
+        else:
+            self._update_state = "idle"
+            if manual:
+                err = res.get("error", "检查失败")
+                self._set_update_text("检查失败", MUTED)
+                self.set_status(err)
+            elif self.config.get_bool("auto_update") and not self._update_retried:
+                # 网络抖动/刚发布时的 CDN 延迟：过 5 分钟自己再试一次
+                self._update_retried = True
+                self.root.after(300000, self.check_updates)
+
+    def _set_update_text(self, text: str, color: str) -> None:
+        try:
+            self.lbl_update.config(text=text, fg=color)
+        except Exception:
+            pass
+
+    def apply_update(self) -> None:
+        """用下载好的新 exe 替换自己：新进程等旧进程退出后覆盖文件。"""
+        try:
+            import updater
+            new = updater.new_exe_path()
+            if not new.exists():
+                self._update_state = "idle"
+                self._set_update_text("", MUTED)
+                self.set_status("更新包不存在，已重新检查")
+                self.check_updates(manual=True)
+                return
+            if not updater.restart_to_apply(new):
+                self.set_status("无法启动更新进程，请手动重启后生效")
+                return
+        except Exception as exc:
+            self.set_status(f"更新启动失败：{exc}")
+            return
+        self.set_status("正在重启以完成更新…")
+        self.root.after(120, self.quit)
 
     # ---------- 定时取消置顶 ----------
     def _periodic(self) -> None:
