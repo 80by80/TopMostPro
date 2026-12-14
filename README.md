@@ -18,7 +18,6 @@ Window TopMost Control v1.3（Sordum 出品的免费软件）重写实现，界�
 
 ![置顶砖块区](docs/chips.png)
 
-![截屏贴图（滚轮等比缩放）](docs/shot-zoom.png)
 ## 一、功能对照
 
 
